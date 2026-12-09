@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { Send, Sparkles, User } from "lucide-react"
+import { Loader2, Send, Sparkles, User } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { ChatMarkdown } from "./chat-markdown"
 
 type Message = {
   id: number
@@ -27,7 +28,7 @@ export function ChatPanel() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
-  }, [messages])
+  }, [messages, pending])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -104,14 +105,20 @@ export function ChatPanel() {
                   <Sparkles className="size-4" />
                 )}
               </span>
-              <p
+              <div
                 className={cn(
-                  "max-w-[80%] px-3 py-2 text-sm leading-6 whitespace-pre-wrap",
-                  isUser ? "bg-navy text-white" : "bg-cloud text-navy"
+                  "max-w-[85%] px-3 py-2 text-sm leading-6",
+                  isUser
+                    ? "bg-navy whitespace-pre-wrap text-white"
+                    : "bg-cloud text-navy"
                 )}
               >
-                {message.content}
-              </p>
+                {isUser ? (
+                  message.content
+                ) : (
+                  <ChatMarkdown content={message.content} />
+                )}
+              </div>
             </div>
           )
         })}
@@ -123,9 +130,20 @@ export function ChatPanel() {
             >
               <Sparkles className="size-4" />
             </span>
-            <p className="bg-cloud px-3 py-2 text-sm text-navy/60">
-              Thinking...
-            </p>
+            <span
+              role="status"
+              className="flex items-center gap-1.5 bg-cloud px-3 py-3"
+            >
+              <span className="sr-only">Assistant is typing</span>
+              {[0, 1, 2].map((index) => (
+                <span
+                  key={index}
+                  aria-hidden="true"
+                  style={{ animationDelay: `${index * 150}ms` }}
+                  className="size-1.5 animate-bounce bg-navy/40"
+                />
+              ))}
+            </span>
           </div>
         ) : null}
         <div ref={endRef} />
@@ -153,7 +171,11 @@ export function ChatPanel() {
           aria-label="Send message"
           className="grid size-10 shrink-0 place-items-center bg-navy text-white transition-colors hover:bg-navy/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Send className="size-4" aria-hidden="true" />
+          {pending ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Send className="size-4" aria-hidden="true" />
+          )}
         </button>
       </form>
     </div>
