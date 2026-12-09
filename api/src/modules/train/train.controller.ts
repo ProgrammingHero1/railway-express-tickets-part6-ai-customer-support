@@ -1,10 +1,11 @@
 import type { Request, Response } from "express";
 
 import { sendError } from "../../lib/http-error.ts";
-import trainService from "./train.service.ts";
+import trainService, { type TrainUpdate } from "./train.service.ts";
 import type { NewTrain } from "./train.model.ts";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const OBJECT_ID_PATTERN = /^[a-fA-F0-9]{24}$/;
 
 type ValidationResult =
   | { ok: true; value: NewTrain }
@@ -78,6 +79,85 @@ function validateTrain(body: Record<string, unknown>): ValidationResult {
   };
 }
 
+type UpdateValidationResult =
+  | { ok: true; value: TrainUpdate }
+  | { ok: false; message: string };
+
+/**
+ * Validates a partial staff update. Only the fields a client may change are
+ * read; everything else in the body is ignored so it cannot be written.
+ */
+function validateTrainUpdate(
+  body: Record<string, unknown>
+): UpdateValidationResult {
+  const value: TrainUpdate = {};
+  const textFields = [
+    ["name", "Train name", 80],
+    ["number", "Train number", 40],
+    ["origin", "Origin", 80],
+    ["destination", "Destination", 80],
+  ] as const;
+
+  for (const [key, label, maxLength] of textFields) {
+    if (!(key in body)) continue;
+    const parsed = text(body[key], label, maxLength);
+    if (!parsed.ok) return { ok: false, message: parsed.error };
+    value[key] = parsed.value;
+  }
+
+  if ("departureTime" in body) {
+    if (
+      typeof body.departureTime !== "string" ||
+      !TIME_PATTERN.test(body.departureTime)
+    ) {
+      return { ok: false, message: "Departure time must use HH:mm (24-hour)." };
+    }
+    value.departureTime = body.departureTime;
+  }
+
+  if ("arrivalTime" in body) {
+    if (
+      typeof body.arrivalTime !== "string" ||
+      !TIME_PATTERN.test(body.arrivalTime)
+    ) {
+      return { ok: false, message: "Arrival time must use HH:mm (24-hour)." };
+    }
+    value.arrivalTime = body.arrivalTime;
+  }
+
+  if ("fare" in body) {
+    const fare = body.fare;
+    if (typeof fare !== "object" || fare === null || Array.isArray(fare)) {
+      return {
+        ok: false,
+        message: "Fare must include amountMinor and currency.",
+      };
+    }
+
+    const { amountMinor, currency } = fare as Record<string, unknown>;
+    if (
+      typeof amountMinor !== "number" ||
+      !Number.isSafeInteger(amountMinor) ||
+      amountMinor <= 0
+    ) {
+      return {
+        ok: false,
+        message: "Fare amountMinor must be a positive integer.",
+      };
+    }
+    if (currency !== "BDT") {
+      return { ok: false, message: "Fare currency must be BDT." };
+    }
+    value.fare = { amountMinor, currency: "BDT" };
+  }
+
+  if (Object.keys(value).length === 0) {
+    return { ok: false, message: "Provide at least one field to update." };
+  }
+
+  return { ok: true, value };
+}
+
 const queryText = (value: unknown) =>
   typeof value === "string" && value.trim().length > 0
     ? value.trim()
@@ -139,7 +219,8 @@ const createTrain = async (req: Request, res: Response) => {
   }
 
   // Ownership comes from the verified session set by requireRole, never from
-  // the request body. It is stored for future owner-scoped edit/delete.
+  // the request body. Owner scoping for management is not part of PERM-007
+  // yet, so this is stored as metadata only.
   const session = res.locals.session as
     | { user?: { id?: unknown } }
     | undefined;
@@ -155,7 +236,64 @@ const createTrain = async (req: Request, res: Response) => {
   res.status(201).json({ data: train });
 };
 
+const getTrain = async (req: Request, res: Response) => {
+  const trainId = req.params.trainId;
+  if (typeof trainId !== "string" || !OBJECT_ID_PATTERN.test(trainId)) {
+    sendError(res, 404, "NOT_FOUND", "Train not found.");
+    return;
+  }
+
+  const train = await trainService.loadPublicTrainById(trainId);
+  if (!train) {
+    sendError(res, 404, "NOT_FOUND", "Train not found.");
+    return;
+  }
+
+  res.json({ data: train });
+};
+
+const updateTrain = async (req: Request, res: Response) => {
+  const trainId = req.params.trainId;
+  if (typeof trainId !== "string" || !OBJECT_ID_PATTERN.test(trainId)) {
+    sendError(res, 404, "NOT_FOUND", "Train not found.");
+    return;
+  }
+
+  const body = req.body;
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    sendError(res, 400, "VALIDATION_ERROR", "Request body must be a JSON object.");
+    return;
+  }
+
+  // Capacity and confirmedCount are server-owned (BINV-001, PERM-008).
+  if ("capacity" in body || "confirmedCount" in body) {
+    sendError(
+      res,
+      403,
+      "CAPACITY_CHANGE_FORBIDDEN",
+      "Train capacity is fixed at 100 and cannot be set or changed."
+    );
+    return;
+  }
+
+  const validated = validateTrainUpdate(body as Record<string, unknown>);
+  if (!validated.ok) {
+    sendError(res, 400, "VALIDATION_ERROR", validated.message);
+    return;
+  }
+
+  const train = await trainService.updateTrain(trainId, validated.value);
+  if (!train) {
+    sendError(res, 404, "NOT_FOUND", "Train not found.");
+    return;
+  }
+
+  res.json({ data: train });
+};
+
 export default {
   getAllTrains,
+  getTrain,
   createTrain,
+  updateTrain,
 };

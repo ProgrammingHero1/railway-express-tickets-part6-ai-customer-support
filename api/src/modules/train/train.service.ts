@@ -7,6 +7,23 @@ export type TrainFilter = {
   destination?: string;
 };
 
+/** Fields a staff client may change after creation (PERM-007). */
+export type TrainUpdate = Partial<
+  Pick<
+    Train,
+    | "name"
+    | "number"
+    | "origin"
+    | "destination"
+    | "departureTime"
+    | "arrivalTime"
+    | "fare"
+  >
+>;
+
+/** Public catalog projection: ownership and the counter stay internal. */
+export type PublicTrainDetail = Omit<Train, "createdBy" | "confirmedCount">;
+
 const escapeRegex = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -41,6 +58,40 @@ const loadTrainById = (trainId: string): Promise<Train | null> => {
   return trainCollection.findOne({ _id: trainId });
 };
 
+/**
+ * Public single-train read (GET /trains/{trainId}). `createdBy` is internal and
+ * `confirmedCount` is never exposed by the catalog projection.
+ */
+const loadPublicTrainById = (trainId: string): Promise<PublicTrainDetail | null> => {
+  if (!ObjectId.isValid(trainId)) {
+    return Promise.resolve(null);
+  }
+
+  return trainCollection.findOne<PublicTrainDetail>(
+    { _id: trainId },
+    { projection: { createdBy: 0, confirmedCount: 0 } }
+  );
+};
+
+/**
+ * Updates only the approved staff fields (PERM-007). Capacity, the counter, and
+ * ownership are never part of the update, so they cannot be overwritten.
+ */
+const updateTrain = (
+  trainId: string,
+  input: TrainUpdate
+): Promise<Train | null> => {
+  if (!ObjectId.isValid(trainId)) {
+    return Promise.resolve(null);
+  }
+
+  return trainCollection.findOneAndUpdate(
+    { _id: trainId },
+    { $set: { ...input, updatedAt: new Date().toISOString() } },
+    { returnDocument: "after", projection: { createdBy: 0 } }
+  );
+};
+
 const createTrain = async (
   input: NewTrain,
   createdBy: string
@@ -64,5 +115,7 @@ const createTrain = async (
 export default {
   loadTrains,
   loadTrainById,
+  loadPublicTrainById,
   createTrain,
+  updateTrain,
 };
