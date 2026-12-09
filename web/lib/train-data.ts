@@ -51,3 +51,44 @@ export async function loadTrains(filter?: TrainFilter): Promise<{
     }
   }
 }
+
+/**
+ * Loads one train from the public detail endpoint. A 404 is reported as a
+ * missing train rather than an error so the page can render not-found.
+ */
+export async function loadTrain(trainId: string): Promise<{
+  train: TrainListItem | null
+  error: string | null
+}> {
+  try {
+    const response = await fetchApi(`/api/v1/trains/${trainId}`)
+
+    if (response.status === 404) {
+      return { train: null, error: null }
+    }
+    if (!response.ok) {
+      return {
+        train: null,
+        error: "Could not load the train from the API. Try refreshing.",
+      }
+    }
+
+    const body = await response.json().catch(() => null)
+    const train = normalizeTrain(body?.data)
+
+    if (!train) {
+      return {
+        train: null,
+        error: "The train response was not in the expected format.",
+      }
+    }
+
+    return { train, error: null }
+  } catch {
+    return {
+      train: null,
+      error:
+        "Could not reach the API. Check that it is running, then try again.",
+    }
+  }
+}

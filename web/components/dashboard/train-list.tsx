@@ -185,22 +185,24 @@ export function TrainList({
                           Tickets
                         </Button>
                         <Button
-                          type="button"
                           variant="outline"
                           size="sm"
-                          disabled
-                          title="Coming soon"
+                          nativeButton={false}
+                          render={
+                            <Link href={`/dashboard/trains/${train.id}`} />
+                          }
                           aria-label={`View ${train.name}`}
                         >
                           <Eye aria-hidden="true" />
                           View
                         </Button>
                         <Button
-                          type="button"
                           variant="outline"
                           size="sm"
-                          disabled
-                          title="Coming soon"
+                          nativeButton={false}
+                          render={
+                            <Link href={`/dashboard/trains/${train.id}/edit`} />
+                          }
                           aria-label={`Update ${train.name}`}
                         >
                           <Pencil aria-hidden="true" />
@@ -230,10 +232,10 @@ export function TrainList({
       <div className="mt-6 flex items-start gap-3 border border-navy/15 bg-cream/60 p-4 text-sm text-navy/80">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <div>
-          <p className="font-semibold">Some actions are placeholders.</p>
+          <p className="font-semibold">Capacity is never edited here.</p>
           <p className="mt-1 text-navy/70">
-            Update and delete are not connected yet. They will be enabled when
-            train management is built.
+            View and update are live. Deleting a train is not part of the
+            approved contract, so that action stays disabled.
           </p>
         </div>
       </div>

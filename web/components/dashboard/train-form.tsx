@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import {
   AlertCircle,
   ArrowRight,
@@ -33,6 +34,29 @@ type Draft = {
 }
 
 type FieldErrors = Partial<Record<keyof Draft, string>>
+
+export type EditableTrain = {
+  id: string
+  name: string
+  number: string
+  origin: string
+  destination: string
+  departureTime: string
+  arrivalTime: string
+  fareMinor: number
+}
+
+function draftFromTrain(train: EditableTrain): Draft {
+  return {
+    name: train.name,
+    number: train.number,
+    origin: train.origin,
+    destination: train.destination,
+    departureTime: train.departureTime,
+    arrivalTime: train.arrivalTime,
+    fare: (train.fareMinor / 100).toFixed(2),
+  }
+}
 
 const EMPTY_DRAFT: Draft = {
   name: "",
@@ -106,20 +130,28 @@ function Field({
   )
 }
 
-function saveErrorMessage(status: number, body: unknown) {
+function saveErrorMessage(status: number, body: unknown, isUpdate: boolean) {
   const error = (body as { error?: { message?: string } } | null)?.error
+  const action = isUpdate ? "update" : "create"
 
   if (status === 401) {
-    return "Your session expired. Sign in again, then create the train."
+    return `Your session expired. Sign in again, then ${action} the train.`
   }
   if (status === 403) {
-    return error?.message ?? "You do not have permission to create trains."
+    return error?.message ?? `You do not have permission to ${action} trains.`
   }
   return error?.message ?? "The train could not be saved. Please try again."
 }
 
-export function TrainForm() {
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
+export function TrainForm({
+  train,
+}: {
+  train?: EditableTrain
+} = {}) {
+  const router = useRouter()
+  const isUpdate = Boolean(train)
+  const initialDraft = train ? draftFromTrain(train) : EMPTY_DRAFT
+  const [draft, setDraft] = useState<Draft>(initialDraft)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [saved, setSaved] = useState<Draft | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -172,18 +204,28 @@ export function TrainForm() {
 
     setPending(true)
     try {
-      const response = await fetch("/api/v1/trains", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json",
-        },
-        body: JSON.stringify(payload),
-      })
+      const response = await fetch(
+        train ? `/api/v1/trains/${train.id}` : "/api/v1/trains",
+        {
+          method: train ? "PATCH" : "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
+      )
       const body = await response.json().catch(() => null)
 
       if (!response.ok) {
-        setSaveError(saveErrorMessage(response.status, body))
+        setSaveError(saveErrorMessage(response.status, body, isUpdate))
+        return
+      }
+
+      if (train) {
+        // Return to the list so the refreshed row shows the new values.
+        router.push("/dashboard/trains")
+        router.refresh()
         return
       }
 
@@ -206,7 +248,7 @@ export function TrainForm() {
   }
 
   function handleReset() {
-    setDraft(EMPTY_DRAFT)
+    setDraft(train ? draftFromTrain(train) : EMPTY_DRAFT)
     setErrors({})
     setSaved(null)
     setSaveError(null)
@@ -223,11 +265,11 @@ export function TrainForm() {
       <form onSubmit={handleSubmit} noValidate>
         <Card>
           <CardHeader>
-            <CardTitle>New train</CardTitle>
+            <CardTitle>{train ? "Update train" : "New train"}</CardTitle>
             <CardDescription>
-              Enter the route, schedule, and fare. All times are Bangladesh
-              time (Asia/Dhaka). The train is saved with your account as its
-              creator.
+              {train
+                ? "Change the route, schedule, or fare. Capacity stays fixed at 100 and confirmed bookings are not affected."
+                : "Enter the route, schedule, and fare. All times are Bangladesh time (Asia/Dhaka). The train is saved with your account as its creator."}
             </CardDescription>
           </CardHeader>
 
@@ -393,7 +435,7 @@ export function TrainForm() {
               className="h-10 px-4"
             >
               <RotateCcw className="size-4" aria-hidden="true" />
-              Clear form
+              {train ? "Reset changes" : "Clear form"}
             </Button>
             <Button
               type="submit"
@@ -404,7 +446,7 @@ export function TrainForm() {
               {pending ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               ) : null}
-              {pending ? "Saving..." : "Create train"}
+              {pending ? "Saving..." : train ? "Save changes" : "Create train"}
             </Button>
           </CardFooter>
         </Card>
