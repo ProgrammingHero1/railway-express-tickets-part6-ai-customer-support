@@ -13,7 +13,7 @@ export default function ChatPage() {
       <DashboardPageHeader
         kicker="Assistant"
         title="Chat"
-        description="Ask questions about trains, routes, and bookings. Replies will appear here once the assistant is connected."
+        description="Ask about trains, routes, policies, or your latest booking and payment details."
       />
 
       <ChatPanel />

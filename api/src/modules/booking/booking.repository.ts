@@ -26,6 +26,10 @@ const findPage = (
 const count = (filter: Filter<Booking>): Promise<number> =>
   bookingsCollection.countDocuments(filter);
 
+/** Newest booking for one owner. Used only with a session-derived user id. */
+const findLatestByUserId = (userId: string): Promise<Booking | null> =>
+  bookingsCollection.findOne({ userId }, { sort: { createdAt: -1 } });
+
 const findByProviderTransactionId = (
   providerTransactionId: string
 ): Promise<Booking | null> =>
@@ -46,6 +50,7 @@ export default {
   findById,
   findPage,
   count,
+  findLatestByUserId,
   findByProviderTransactionId,
   isDuplicateProviderTransactionId,
 };

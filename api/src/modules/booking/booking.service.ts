@@ -182,6 +182,13 @@ const listBookings = async (
   return { bookings, totalItems };
 };
 
+/**
+ * Latest booking for one passenger. The caller must pass the verified session
+ * user id, never a request-supplied id.
+ */
+const getLatestBookingForUser = (userId: string): Promise<Booking | null> =>
+  bookingRepository.findLatestByUserId(userId);
+
 const getBooking = async (
   bookingId: string,
   viewer: BookingViewer
@@ -207,5 +214,6 @@ const getBooking = async (
 export default {
   createBooking,
   listBookings,
+  getLatestBookingForUser,
   getBooking,
 };

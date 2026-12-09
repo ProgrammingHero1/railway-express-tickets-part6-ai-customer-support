@@ -5,15 +5,35 @@ import SSLCommerzPayment from "sslcommerz-lts";
 
 import { client } from "../../config/db.ts";
 import bookingRepository from "../booking/booking.repository.ts";
-import { bookingsCollection } from "../booking/booking.model.ts";
+import {
+  bookingsCollection,
+  type Booking,
+} from "../booking/booking.model.ts";
 import { trainCollection } from "../train/train.model.ts";
 import trainService from "../train/train.service.ts";
-import { paymentsCollection } from "./payment.model.ts";
+import paymentRepository from "./payment.repository.ts";
+import { paymentsCollection, type Payment } from "./payment.model.ts";
 
 const loadAllPayments = async () => {
   const cursor = paymentsCollection.find();
   const result = await cursor.toArray();
   return result;
+};
+
+export interface LatestPayment {
+  payment: Payment;
+  booking: Booking | null;
+}
+
+/** Most recent payment plus its booking, for staff-scoped chat answers. */
+const loadLatestPayment = async (): Promise<LatestPayment | null> => {
+  const payment = await paymentRepository.findLatest();
+  if (!payment) {
+    return null;
+  }
+
+  const booking = await bookingRepository.findById(payment.bookingId);
+  return { payment, booking };
 };
 
 export type PaymentCompletionResult =
@@ -205,5 +225,6 @@ const completePayment = async (
 
 export default {
   loadAllPayments,
+  loadLatestPayment,
   completePayment,
 };

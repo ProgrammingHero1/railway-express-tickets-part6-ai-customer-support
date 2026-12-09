@@ -58,7 +58,9 @@ export function ChatPanel() {
       const reply =
         response.ok && typeof body?.message === "string"
           ? body.message
-          : "Sorry, I couldn't get a reply. Please try again."
+          : response.status === 401
+            ? "Your session has expired. Please sign in again."
+            : "Sorry, I couldn't get a reply. Please try again."
 
       setMessages((current) => [
         ...current,
