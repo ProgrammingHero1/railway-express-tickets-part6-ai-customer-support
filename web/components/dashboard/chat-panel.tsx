@@ -21,6 +21,7 @@ const WELCOME: Message = {
 export function ChatPanel() {
   const [messages, setMessages] = useState<Message[]>([WELCOME])
   const [input, setInput] = useState("")
+  const [pending, setPending] = useState(false)
   const nextId = useRef(2)
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -28,11 +29,11 @@ export function ChatPanel() {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [messages])
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const content = input.trim()
 
-    if (!content) {
+    if (!content || pending) {
       return
     }
 
@@ -41,8 +42,39 @@ export function ChatPanel() {
       { id: nextId.current++, role: "user", content },
     ])
     setInput("")
+    setPending(true)
 
-    // TODO: call the chat API and append the assistant's reply.
+    try {
+      const response = await fetch("/api/v1/chats/general", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({ message: content }),
+      })
+      const body = await response.json().catch(() => null)
+      const reply =
+        response.ok && typeof body?.message === "string"
+          ? body.message
+          : "Sorry, I couldn't get a reply. Please try again."
+
+      setMessages((current) => [
+        ...current,
+        { id: nextId.current++, role: "assistant", content: reply },
+      ])
+    } catch {
+      setMessages((current) => [
+        ...current,
+        {
+          id: nextId.current++,
+          role: "assistant",
+          content: "Could not reach the server. Please try again.",
+        },
+      ])
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -83,6 +115,19 @@ export function ChatPanel() {
             </div>
           )
         })}
+        {pending ? (
+          <div className="flex gap-3">
+            <span
+              className="grid size-8 shrink-0 place-items-center bg-navy text-lime"
+              aria-hidden="true"
+            >
+              <Sparkles className="size-4" />
+            </span>
+            <p className="bg-cloud px-3 py-2 text-sm text-navy/60">
+              Thinking...
+            </p>
+          </div>
+        ) : null}
         <div ref={endRef} />
       </div>
 
@@ -99,11 +144,12 @@ export function ChatPanel() {
           onChange={(event) => setInput(event.target.value)}
           placeholder="Ask about trains, routes, or bookings..."
           autoComplete="off"
-          className="min-w-0 flex-1 border border-navy/15 bg-cloud px-3 py-2.5 text-sm text-navy placeholder:text-navy/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+          disabled={pending}
+          className="min-w-0 flex-1 border border-navy/15 bg-cloud px-3 py-2.5 text-sm text-navy placeholder:text-navy/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue disabled:opacity-60"
         />
         <button
           type="submit"
-          disabled={!input.trim()}
+          disabled={!input.trim() || pending}
           aria-label="Send message"
           className="grid size-10 shrink-0 place-items-center bg-navy text-white transition-colors hover:bg-navy/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue disabled:cursor-not-allowed disabled:opacity-50"
         >
